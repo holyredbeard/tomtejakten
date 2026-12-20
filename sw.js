@@ -1,5 +1,5 @@
 /* Tomtejakten service worker: offline-cache och PWA-installation */
-const CACHE = 'tomtejakten-v1';
+const CACHE = 'tomtejakten-v2';
 const ASSETS = [
   "index.html",
   "Background.jpeg",
@@ -111,6 +111,23 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
 
   event.respondWith((async () => {
+    const isNavigation = request.mode === 'navigate' || url.pathname.endsWith('/') || url.pathname.endsWith('/index.html');
+    if (isNavigation) {
+      // Sidan hämtas alltid färsk när nätet finns, så nya versioner syns direkt
+      try {
+        const response = await fetch(request);
+        if (response && response.ok && response.status === 200 && response.type === 'basic') {
+          const copy = response.clone();
+          caches.open(CACHE).then((cache) => cache.put(request, copy)).catch(() => {});
+        }
+        return response;
+      } catch (e) {
+        const cache = await caches.open(CACHE);
+        const fallback = await cache.match('index.html', { ignoreSearch: true });
+        if (fallback) return fallback;
+        throw e;
+      }
+    }
     try {
       const cached = await cachedResponse(request);
       if (cached) return cached;
@@ -123,11 +140,6 @@ self.addEventListener('fetch', (event) => {
       }
       return response;
     } catch (e) {
-      if (request.mode === 'navigate') {
-        const cache = await caches.open(CACHE);
-        const fallback = await cache.match('index.html');
-        if (fallback) return fallback;
-      }
       throw e;
     }
   })());
